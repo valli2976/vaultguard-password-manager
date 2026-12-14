@@ -42,8 +42,9 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "https://vaultguard-password-manager-beta.vercel.app"
-    ],
+    "https://vaultguard-password-manager-beta.vercel.app",
+    "https://vaultguard-password-manager-lu4y5xot6-v-6cad.vercel.app"
+],
     allow_credentials=False,
     allow_methods=["GET", "PUT", "OPTIONS"],
     allow_headers=["Content-Type", "X-Vault-Token"],
