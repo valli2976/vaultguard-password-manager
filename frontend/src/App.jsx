@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import {
   ShieldCheck,
@@ -28,13 +28,32 @@ import { seal, open } from './crypto.js';
 
 const API = import.meta.env.VITE_API_URL || '';
 
+function getOrCreateVaultToken() {
+  let token = localStorage.getItem('vaultguard_demo_token');
+
+  if (!token) {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    token = Array.from(
+      bytes,
+      b => b.toString(16).padStart(2, '0')
+    ).join('');
+
+    localStorage.setItem('vaultguard_demo_token', token);
+  }
+
+  return token;
+}
+
 export default function App() {
-  const [access, setAccess] = useState('');
-  const [ok, setOk] = useState(false);
+  const [vaultToken] = useState(() => getOrCreateVaultToken());
+  const [loading, setLoading] = useState(true);
+  const [lockedEnvelope, setLockedEnvelope] = useState(null);
+
   const [master, setMaster] = useState('');
   const [confirm, setConfirm] = useState('');
   const [vault, setVault] = useState(null);
   const [salt, setSalt] = useState(null);
+
   const [query, Q] = useState('');
   const [filter, setFilter] = useState('All');
   const [modal, M] = useState(false);
@@ -61,36 +80,49 @@ export default function App() {
       ...opts,
       headers: {
         'Content-Type': 'application/json',
-        'X-App-Password': access,
+        'X-Vault-Token': vaultToken,
         ...opts.headers
       }
     });
 
     if (!r.ok) {
-      let j = await r.json().catch(() => ({}));
+      const j = await r.json().catch(() => ({}));
       throw Error(j.detail || 'Request failed');
     }
 
     return r.json();
   }
 
-  async function enter(e) {
-    e.preventDefault();
+  useEffect(() => {
+    let cancelled = false;
 
-    try {
-      let r = await req('/api/vault');
+    async function loadVault() {
+      try {
+        const r = await req('/api/vault');
 
-      setOk(true);
+        if (cancelled) return;
 
-      setVault(
-        r.exists
-          ? { locked: JSON.parse(r.envelope) }
-          : { fresh: true, entries: [] }
-      );
-    } catch (e) {
-      note(e.message);
+        if (r.exists) {
+          const envelope = JSON.parse(r.envelope);
+
+          setLockedEnvelope(envelope);
+          setVault({ locked: envelope });
+        } else {
+          setVault({ fresh: true, entries: [] });
+        }
+      } catch (e) {
+        if (!cancelled) note(e.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }
-  }
+
+    loadVault();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function unlock(e) {
     e.preventDefault();
@@ -105,13 +137,14 @@ export default function App() {
 
     try {
       if (vault.locked) {
-        let v = await open(vault.locked, master);
+        const v = await open(vault.locked, master);
 
         setSalt(vault.locked.salt);
+        setLockedEnvelope(vault.locked);
         setVault(v);
       } else {
-        let v = { entries: [] };
-        let env = await seal(v, master);
+        const v = { entries: [] };
+        const env = await seal(v, master);
 
         await req('/api/vault', {
           method: 'PUT',
@@ -119,6 +152,7 @@ export default function App() {
         });
 
         setSalt(env.salt);
+        setLockedEnvelope(env);
         setVault(v);
       }
     } catch {
@@ -127,7 +161,7 @@ export default function App() {
   }
 
   async function save(v) {
-    let env = await seal(v, master, salt);
+    const env = await seal(v, master, salt);
 
     await req('/api/vault', {
       method: 'PUT',
@@ -135,6 +169,7 @@ export default function App() {
     });
 
     setSalt(env.salt);
+    setLockedEnvelope(env);
     setVault(v);
   }
 
@@ -168,7 +203,6 @@ export default function App() {
     }
   }
 
-  // FIXED DELETE FUNCTION
   async function del(id) {
     if (!window.confirm('Delete this credential?')) {
       return;
@@ -186,22 +220,26 @@ export default function App() {
   }
 
   function lock() {
-    setOk(false);
-    setVault(null);
+    setVault(
+      lockedEnvelope
+        ? { locked: lockedEnvelope }
+        : { fresh: true, entries: [] }
+    );
+
     setMaster('');
-    setAccess('');
+    setConfirm('');
     setSalt(null);
     setFilter('All');
   }
 
   function gen() {
-    let a =
+    const chars =
       'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()-_=+';
 
     G(
       Array.from(
         crypto.getRandomValues(new Uint32Array(22)),
-        n => a[n % a.length]
+        n => chars[n % chars.length]
       ).join('')
     );
   }
@@ -215,7 +253,6 @@ export default function App() {
     }
   }
 
-  // FILTERING LOGIC
   const entries = vault?.entries || [];
 
   const shown = useMemo(() => {
@@ -232,35 +269,48 @@ export default function App() {
     });
   }, [entries, query, filter]);
 
-  if (!ok) {
+  if (loading) {
     return (
-      <Auth
-        title="Security starts with you."
-        subtitle="Enter your app access password to continue to your private vault."
-        value={access}
-        set={setAccess}
-        confirm={null}
-        submit={enter}
-        button="Continue securely"
-      />
+      <div className="auth">
+        <p>Loading your private vault...</p>
+      </div>
     );
   }
 
-  if (!vault || vault.locked || vault.fresh) {
+  if (!vault) {
+    return (
+      <div className="auth">
+        <p>
+          Unable to connect to VaultGuard.
+          Please refresh and try again.
+        </p>
+      </div>
+    );
+  }
+
+  if (vault.locked || vault.fresh) {
     return (
       <Auth
-        title={vault?.fresh ? 'Create your master key.' : 'Unlock your vault.'}
+        title={
+          vault.fresh
+            ? 'Create your master key.'
+            : 'Unlock your vault.'
+        }
         subtitle={
-          vault?.fresh
+          vault.fresh
             ? 'Choose a strong master password. It is used only in this browser.'
             : 'Your encrypted vault is ready. Enter your master password.'
         }
         value={master}
         set={setMaster}
-        confirm={vault?.fresh ? confirm : null}
+        confirm={vault.fresh ? confirm : null}
         setConfirm={setConfirm}
         submit={unlock}
-        button={vault?.fresh ? 'Create encrypted vault' : 'Unlock vault'}
+        button={
+          vault.fresh
+            ? 'Create encrypted vault'
+            : 'Unlock vault'
+        }
       />
     );
   }
@@ -272,6 +322,7 @@ export default function App() {
           <div className="brandicon">
             <ShieldCheck />
           </div>
+
           <div>
             <b>VaultGuard</b>
             <small>SECURE PASSWORD MANAGER</small>
@@ -280,7 +331,6 @@ export default function App() {
 
         <label>WORKSPACE</label>
 
-        {/* ALL ITEMS */}
         <div
           className={`nav ${filter === 'All' ? 'active' : ''}`}
           onClick={() => setFilter('All')}
@@ -292,7 +342,6 @@ export default function App() {
 
         <label>CATEGORIES</label>
 
-        {/* LOGINS */}
         <div
           className={`nav ${filter === 'Login' ? 'active' : ''}`}
           onClick={() => setFilter('Login')}
@@ -301,7 +350,6 @@ export default function App() {
           Logins
         </div>
 
-        {/* SECURE NOTES */}
         <div
           className={`nav ${filter === 'Secure note' ? 'active' : ''}`}
           onClick={() => setFilter('Secure note')}
@@ -346,7 +394,14 @@ export default function App() {
       <main>
         <header>
           <span>
-            Workspace / <b>{filter === 'All' ? 'All items' : filter === 'Login' ? 'Logins' : 'Secure notes'}</b>
+            Workspace /{' '}
+            <b>
+              {filter === 'All'
+                ? 'All items'
+                : filter === 'Login'
+                  ? 'Logins'
+                  : 'Secure notes'}
+            </b>
           </span>
 
           <div className="pill">● Vault unlocked</div>
@@ -361,7 +416,10 @@ export default function App() {
             <div>
               <small>YOUR PRIVATE SPACE</small>
               <h1>Welcome back<span>.</span></h1>
-              <p>Everything you need to stay secure, all in one place.</p>
+              <p>
+                Everything you need to stay secure,
+                all in one place.
+              </p>
             </div>
 
             <button className="primary" onClick={() => M(true)}>
@@ -395,7 +453,9 @@ export default function App() {
           <div className="sectionhead">
             <div>
               <h2>Your password vault</h2>
-              <p>Manage and organize your saved credentials.</p>
+              <p>
+                Manage and organize your saved credentials.
+              </p>
             </div>
             <span>VIEW ALL ↗</span>
           </div>
@@ -471,7 +531,6 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* DELETE BUTTON */}
                   <button
                     className="delete"
                     onClick={() => del(x.id)}
@@ -510,14 +569,14 @@ export default function App() {
             )}
           </div>
 
-          <div className="bottom">
+                    <div className="bottom">
             <div className="tip">
               <Sparkles />
               <div>
                 <b>Security tip</b>
                 <p>
-                  Use a unique password for every account. A password
-                  manager makes it easier to stay protected.
+                  Use a unique password for every account.
+                  A password manager makes it easier to stay protected.
                 </p>
               </div>
             </div>
@@ -683,6 +742,7 @@ function Auth({
           <div className="brandicon">
             <ShieldCheck />
           </div>
+
           <div>
             <b>VaultGuard</b>
             <small>SECURE PASSWORD MANAGER</small>
@@ -701,27 +761,22 @@ function Auth({
         <p>{subtitle}</p>
 
         <label>
-          {confirm === null
-            ? 'App access password'
-            : 'Master password'}
+          Master password
 
           <input
             type="password"
             value={value}
             onChange={e => set(e.target.value)}
-            placeholder={
-              confirm === null
-                ? 'Enter app access password'
-                : 'At least 12 characters'
-            }
+            placeholder="At least 12 characters"
             required
-            minLength={confirm === null ? 1 : 12}
+            minLength={12}
           />
         </label>
 
         {confirm !== undefined && confirm !== null && (
           <label>
             Confirm master password
+
             <input
               type="password"
               value={confirm}
