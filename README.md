@@ -1,8 +1,8 @@
 # VaultGuard — Secure Password Manager
 
-A modern password manager built with React, FastAPI, and PostgreSQL (Neon), featuring browser-side encryption and a responsive dashboard.
+A modern password manager built with React, FastAPI, and SQLite, featuring browser-side encryption and a responsive dashboard.
 
-**Live Demo:** https://vaultguard-password-manager-beta.vercel.app/
+ **Live Demo:** https://vaultguard-password-manager-beta.vercel.app
 
 ## Features
 
@@ -12,51 +12,48 @@ A modern password manager built with React, FastAPI, and PostgreSQL (Neon), feat
 - Password generator
 - Search and manage saved credentials
 - Show, hide, and copy passwords
-- Separate vault for each browser
 - Responsive dark-themed dashboard
 
 ## Tech Stack
 
 - Frontend: React, Vite, JavaScript
 - Backend: Python, FastAPI
-- Database: PostgreSQL (Neon)
+- Database: SQLite
 - Security: Web Crypto API, AES-256-GCM
-- Key Derivation: PBKDF2-SHA-256
-- Deployment: Vercel, Render
+- Deployment: Docker, Render
 
+  
 ## System Architecture
 
 ```mermaid
 flowchart TD
-    A[User] --> B[React Frontend - Vercel]
-    B --> C[Browser-generated Vault Token]
-    C --> D[Master Password]
+    A[User] --> B[React Frontend]
+    B --> C[Master Password]
+    C --> D[Browser Web Crypto API]
     D --> E[PBKDF2-SHA-256]
     E --> F[AES-256-GCM Encryption]
     F --> G[Encrypted Vault Data]
-    G --> H[FastAPI Backend - Render]
-    H --> I[PostgreSQL Database - Neon]
+    G --> H[FastAPI Backend]
+    H --> I[SQLite Database]
     I --> H
     H --> B
 ```
 
 ## How It Works
 
-1. **Vault Identification:** The browser generates a unique random vault token and stores it locally.
+1. **Application Access:** The user enters the application access password.
 2. **Master Password:** The user creates or enters their master password.
 3. **Key Derivation:** PBKDF2-SHA-256 derives an encryption key from the master password.
 4. **Encryption:** AES-256-GCM encrypts credentials in the browser.
-5. **Backend Communication:** The encrypted vault data is sent to the FastAPI backend using the vault token.
-6. **Storage:** PostgreSQL stores the encrypted vault data.
+5. **Backend Communication:** The encrypted vault data is sent to the FastAPI backend.
+6. **Storage:** SQLite stores the encrypted vault data.
 7. **Decryption:** When the vault is unlocked, the browser decrypts the stored data.
+
+
 
 ## Live Demo
 
-Live application: https://vaultguard-password-manager-beta.vercel.app/
-
-- Frontend hosting: Vercel
-- Backend hosting: Render
-- Database hosting: Neon PostgreSQL
+Live application: **To be added after deployment.**
 
 ## Run Locally
 
@@ -64,7 +61,6 @@ Live application: https://vaultguard-password-manager-beta.vercel.app/
 
 - Python
 - Node.js and npm
-- PostgreSQL database
 
 ### 1. Clone the repository
 
@@ -73,50 +69,34 @@ git clone https://github.com/valli2976/vaultguard-password-manager.git
 cd vaultguard-password-manager
 ```
 
-### 2. Configure the database
-
-Set the PostgreSQL connection string using the `DATABASE_URL` environment variable.
-
-For Windows Command Prompt:
-
-```bash
-set DATABASE_URL=your_postgresql_connection_string
-```
-
-For PowerShell:
-
-```powershell
-$env:DATABASE_URL="your_postgresql_connection_string"
-```
-
-### 3. Start the backend
+### 2. Start the backend
 
 ```bash
 cd backend
 python -m venv venv
 venv\Scripts\activate
 pip install -r requirements.txt
+```
+
+Set your application access password:
+
+```bash
+set APP_ACCESS_PASSWORD=your-long-random-secret
+```
+
+Start the backend:
+
+```bash
 python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-### 4. Start the frontend
+### 3. Start the frontend
 
 Open another terminal:
 
 ```bash
 cd frontend
 npm install
-```
-
-Create a `.env` file inside the frontend folder:
-
-```env
-VITE_API_URL=http://127.0.0.1:8000
-```
-
-Start the frontend:
-
-```bash
 npm run dev
 ```
 
@@ -124,37 +104,37 @@ Open this address in your browser:
 
 http://localhost:5173/
 
+## Run with Docker
+
+1. Copy `.env.example` to `.env`.
+2. Set a strong, unique `APP_ACCESS_PASSWORD`.
+3. Set `DB_PATH=/var/data/vaultguard.db`.
+4. Run:
+
+```bash
+docker compose up --build
+```
+
+Open:
+
+http://localhost:8000/
+
 ## Deployment
 
-The project is deployed using:
+The project can be deployed as a Docker Web Service on Render.
 
-- **Frontend:** Vercel
-- **Backend:** Render
-- **Database:** Neon PostgreSQL
+Configure:
+- `APP_ACCESS_PASSWORD`: A strong, unique secret.
+- `DB_PATH`: `/var/data/vaultguard.db`
+- Persistent disk mount: `/var/data`
 
-### Backend Environment Variable
-
-Configure the following variable in Render:
-
-- `DATABASE_URL`: PostgreSQL connection string from Neon.
-
-### Frontend Environment Variable
-
-Configure the following variable in Vercel:
-
-- `VITE_API_URL`: Render backend URL.
+Add your actual public deployment URL to the Live Demo section after deployment.
 
 ## Security Disclaimer
 
-VaultGuard is an educational portfolio project and has not undergone an independent professional security audit.
+VaultGuard is an educational portfolio project and has not undergone a professional security audit. It currently uses a single shared vault. Anyone with the application access password can access that vault.
 
-- Vault tokens are generated and stored in the browser.
-- Losing browser storage may result in losing access to the vault.
-- The master password is not stored on the server.
-- Anyone who obtains a vault token may be able to access its encrypted data.
-- Lost master passwords cannot be recovered.
-
-Do not store real or critical passwords in this public demonstration. Use dummy credentials only.
+Do not store real or critical passwords in a public demonstration. Back up encrypted vault data securely. Lost master passwords cannot be recovered.
 
 ## Author
 
