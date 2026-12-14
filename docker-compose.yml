@@ -1,0 +1,11 @@
+services:
+  vaultguard:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      APP_ACCESS_PASSWORD: ${APP_ACCESS_PASSWORD}
+      DB_PATH: ${DB_PATH:-/var/data/vaultguard.db}
+    volumes: ["vault_data:/var/data"]
+    restart: unless-stopped
+volumes:
+  vault_data:
