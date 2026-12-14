@@ -2,6 +2,8 @@
 
 A modern password manager built with React, FastAPI, and SQLite, featuring browser-side encryption and a responsive dashboard.
 
+ **Live Demo:** https://vaultguard-password-manager-beta.vercel.app
+
 ## Features
 
 - Secure credential storage
