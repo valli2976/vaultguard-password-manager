@@ -20,7 +20,7 @@ A modern password manager built with React, FastAPI, and SQLite, featuring brows
 - Security: Web Crypto API, AES-256-GCM
 - Deployment: Docker, Render
 
-- 
+  
 ## System Architecture
 
 ```mermaid
