@@ -1,24 +1,21 @@
 import os
-import hmac
 import psycopg
+import secrets
 
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 
 DATABASE_URL = os.getenv("DATABASE_URL", "")
-ACCESS = os.getenv("APP_ACCESS_PASSWORD", "")
 
 
 def get_db():
     if not DATABASE_URL:
         raise HTTPException(
             status_code=503,
-            detail="Database connection is not configured."
+            detail="Database is not configured."
         )
 
     return psycopg.connect(DATABASE_URL)
@@ -28,8 +25,8 @@ def get_db():
 async def lifespan(app: FastAPI):
     with get_db() as conn:
         conn.execute("""
-            CREATE TABLE IF NOT EXISTS vault (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
+            CREATE TABLE IF NOT EXISTS public_vaults (
+                token TEXT PRIMARY KEY,
                 envelope TEXT NOT NULL
             )
         """)
@@ -37,9 +34,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="VaultGuard API",
+    title="VaultGuard Public Demo",
     lifespan=lifespan
 )
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -47,22 +46,8 @@ app.add_middleware(
     ],
     allow_credentials=False,
     allow_methods=["GET", "PUT", "OPTIONS"],
-    allow_headers=["Content-Type", "X-App-Password"],
+    allow_headers=["Content-Type", "X-Vault-Token"],
 )
-
-
-def auth(value):
-    if not ACCESS:
-        raise HTTPException(
-            503,
-            "Server access password is not configured."
-        )
-
-    if not value or not hmac.compare_digest(value, ACCESS):
-        raise HTTPException(
-            401,
-            "Incorrect app access password."
-        )
 
 
 class Envelope(BaseModel):
@@ -75,6 +60,14 @@ class Envelope(BaseModel):
     )
 
 
+def check_token(token):
+    if not token or len(token) < 40 or len(token) > 200:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid vault token."
+        )
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
@@ -82,13 +75,14 @@ def health():
 
 @app.get("/api/vault")
 def get_vault(
-    x_app_password: str | None = Header(default=None)
+    x_vault_token: str | None = Header(default=None)
 ):
-    auth(x_app_password)
+    check_token(x_vault_token)
 
     with get_db() as conn:
         row = conn.execute(
-            "SELECT envelope FROM vault WHERE id = 1"
+            "SELECT envelope FROM public_vaults WHERE token = %s",
+            (x_vault_token,)
         ).fetchone()
 
     return {
@@ -100,25 +94,28 @@ def get_vault(
 @app.put("/api/vault")
 def put_vault(
     payload: Envelope,
-    x_app_password: str | None = Header(default=None)
+    x_vault_token: str | None = Header(default=None)
 ):
-    auth(x_app_password)
+    check_token(x_vault_token)
 
     with get_db() as conn:
         conn.execute(
             """
-            INSERT INTO vault (id, envelope)
-            VALUES (1, %s)
-            ON CONFLICT (id)
+            INSERT INTO public_vaults (token, envelope)
+            VALUES (%s, %s)
+            ON CONFLICT (token)
             DO UPDATE SET envelope = EXCLUDED.envelope
             """,
-            (payload.model_dump_json(),)
+            (x_vault_token, payload.model_dump_json())
         )
 
     return {"saved": True}
 
 
 if __import__("pathlib").Path("dist").exists():
+    from fastapi.responses import FileResponse
+    from fastapi.staticfiles import StaticFiles
+
     app.mount(
         "/assets",
         StaticFiles(directory="dist/assets"),
