@@ -40,6 +40,15 @@ app = FastAPI(
     title="VaultGuard API",
     lifespan=lifespan
 )
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://vaultguard-password-manager-beta.vercel.app"
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "PUT", "OPTIONS"],
+    allow_headers=["Content-Type", "X-App-Password"],
+)
 
 
 def auth(value):
