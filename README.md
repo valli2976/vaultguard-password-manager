@@ -1,6 +1,6 @@
 # VaultGuard — Secure Password Manager
 
-A modern password manager built with React, FastAPI, and SQLite, featuring browser-side encryption and a responsive dashboard.
+A modern password manager built with React, FastAPI, and PostgreSQL, featuring browser-side encryption and a responsive dashboard.
 
  **Live Demo:** https://vaultguard-password-manager-beta.vercel.app
 
@@ -18,7 +18,7 @@ A modern password manager built with React, FastAPI, and SQLite, featuring brows
 
 - Frontend: React, Vite, JavaScript
 - Backend: Python, FastAPI
-- Database: SQLite
+- Database: PostgreSQL
 - Security: Web Crypto API, AES-256-GCM
 - Deployment: Docker, Render
 
